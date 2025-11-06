@@ -43,82 +43,135 @@
         </div>
     </div>
 
-    <script>
-        const langSel      = document.getElementById("langSel");
-        const messagesArea = document.getElementById("messagesArea");
-        const messageInput = document.getElementById("messageInput");
-        const sendButton   = document.getElementById("sendButton");
+      <script>
+          const langSel      = document.getElementById("langSel");
+          const messagesArea = document.getElementById("messagesArea");
+          const messageInput = document.getElementById("messageInput");
+          const sendButton   = document.getElementById("sendButton");
 
-        langSel.onchange = () => fetch(`/set_lang/${langSel.value}`).then(() => location.reload());
+          langSel.onchange = () => fetch(`/set_lang/${langSel.value}`).then(() => location.reload());
 
-        let lastQuestion = "";
+          let lastQuestion = "";
 
-        function addMessage(text, isUser=false, showMore=false){
-            const div = document.createElement("div");
-            div.className = `message ${isUser?'user-message':'bot-message'}`;
-            const time = new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
-            // превращаем Markdown-ссылки в HTML <a target="_blank">
-            const html = text
-                .replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>')
-                .replace(/\[🔗 Источник\]\((https?:\/\/[^)]+)\)/g,
-                         '<a href="$1" target="_blank" rel="noopener">🔗 Источник</a>');
-            div.innerHTML = `${html}<div class="message-time">${time}</div>`;
-            messagesArea.appendChild(div);
-            if(showMore){
-                const moreBtn = document.createElement("button");
-                moreBtn.textContent = "Показать ещё";
-                moreBtn.onclick = () => loadMore();
-                messagesArea.appendChild(moreBtn);
-            }
-            messagesArea.scrollTop = messagesArea.scrollHeight;
-        }
+          function addMessage(text, isUser=false, showMore=false, status="ok"){
+              const div = document.createElement("div");
+              div.className = `message ${isUser ? 'user-message' : 'bot-message'}`;
+              if(status === "error"){
+                  div.classList.add("message-error");
+              }else if(status === "empty"){
+                  div.classList.add("message-info");
+              }
+              const time = new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+              const html = text
+                  .replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>')
+                  .replace(/\[🔗 Источник\]\((https?:\/\/[^)]+)\)/g,
+                           '<a href="$1" target="_blank" rel="noopener">🔗 Источник</a>')
+                  .replace(/\n/g,'<br>');
+              div.innerHTML = `${html}<div class="message-time">${time}</div>`;
+              messagesArea.appendChild(div);
+              if(showMore){
+                  const moreBtn = document.createElement("button");
+                  moreBtn.textContent = "Показать ещё";
+                  moreBtn.className = "show-more-button";
+                  moreBtn.dataset.question = lastQuestion;
+                  moreBtn.onclick = () => loadMore(moreBtn);
+                  messagesArea.appendChild(moreBtn);
+              }
+              messagesArea.scrollTop = messagesArea.scrollHeight;
+              return div;
+          }
 
-        function useExample(text){
-            messageInput.value = text;
-            messageInput.focus();
-        }
+          function showThinking(){
+              const div = document.createElement("div");
+              div.className = "message bot-message";
+              div.innerHTML = "<div class=\"thinking\">Думаю…</div>";
+              messagesArea.appendChild(div);
+              messagesArea.scrollTop = messagesArea.scrollHeight;
+              return div;
+          }
 
-        async function sendMessage(){
-            const msg = messageInput.value.trim();
-            if(!msg) return;
-            addMessage(msg, true);
-            messageInput.value = '';
-            sendButton.disabled = true;
-            lastQuestion = msg;
-            addMessage("<div class=thinking>Думаю…</div>");
-            try{
-                const r = await fetch("/ask",{method:"POST",
-                                              headers:{"Content-Type":"application/json"},
-                                              body:JSON.stringify({question:msg})});
-                const j = await r.json();
-                messagesArea.removeChild(messagesArea.lastChild);
-                addMessage(j.answer, false, j.more);
-            }catch(e){
-                messagesArea.removeChild(messagesArea.lastChild);
-                addMessage("Ошибка связи с сервером.");
-            }
-            sendButton.disabled = false;
-        }
+          function useExample(text){
+              messageInput.value = text;
+              messageInput.focus();
+          }
 
-        async function loadMore(){
-            const btn = document.querySelector("button");   // кнопка «Показать ещё»
-            if(btn) btn.disabled = true;
-            addMessage("<div class=thinking>Думаю…</div>");
-            try{
-                const r = await fetch("/more",{method:"POST",
-                                               headers:{"Content-Type":"application/json"},
-                                               body:JSON.stringify({question:lastQuestion})});
-                const j = await r.json();
-                messagesArea.removeChild(messagesArea.lastChild);
-                addMessage(j.answer);
-            }catch(e){
-                messagesArea.removeChild(messagesArea.lastChild);
-                addMessage("Ошибка связи с сервером.");
-            }
-        }
+          async function sendMessage(){
+              const msg = messageInput.value.trim();
+              if(!msg) return;
+              addMessage(msg, true);
+              messageInput.value = '';
+              sendButton.disabled = true;
+              lastQuestion = msg;
+              const thinking = showThinking();
+              try{
+                  const r = await fetch("/ask",{method:"POST",
+                                                headers:{"Content-Type":"application/json"},
+                                                body:JSON.stringify({question:msg})});
+                  if(!r.ok) throw new Error(`HTTP ${r.status}`);
+                  const j = await r.json();
+                  if(thinking.parentNode){
+                      thinking.remove();
+                  }
+                  if(j.status === "error"){
+                      addMessage(j.answer, false, false, "error");
+                  }else if(j.status === "empty"){
+                      addMessage(j.answer, false, false, "empty");
+                  }else{
+                      addMessage(j.answer, false, j.more, "ok");
+                  }
+              }catch(e){
+                  if(thinking.parentNode){
+                      thinking.remove();
+                  }
+                  addMessage("Ошибка связи с сервером.", false, false, "error");
+              }finally{
+                  sendButton.disabled = false;
+              }
+          }
 
-        sendButton.onclick = sendMessage;
-        messageInput.onkeypress = e => {if(e.key==="Enter") sendMessage();};
-    </script>
-</body>
+          async function loadMore(btn){
+              const button = btn instanceof HTMLElement ? btn : null;
+              const question = button?.dataset?.question || lastQuestion;
+              if(!question){
+                  return;
+              }
+              if(button){
+                  button.disabled = true;
+              }
+              const thinking = showThinking();
+              try{
+                  const r = await fetch("/more",{method:"POST",
+                                                 headers:{"Content-Type":"application/json"},
+                                                 body:JSON.stringify({question})});
+                  if(!r.ok) throw new Error(`HTTP ${r.status}`);
+                  const j = await r.json();
+                  if(thinking.parentNode){
+                      thinking.remove();
+                  }
+                  if(button && button.parentNode){
+                      button.remove();
+                  }
+                  if(j.status === "error"){
+                      addMessage(j.answer, false, false, "error");
+                  }else if(j.status === "empty"){
+                      addMessage(j.answer, false, false, "empty");
+                  }else{
+                      addMessage(j.answer);
+                  }
+              }catch(e){
+                  if(thinking.parentNode){
+                      thinking.remove();
+                  }
+                  if(button){
+                      button.disabled = false;
+                  }
+                  addMessage("Ошибка связи с сервером.", false, false, "error");
+              }
+          }
+
+          sendButton.onclick = sendMessage;
+          messageInput.onkeypress = e => {if(e.key==="Enter"){e.preventDefault(); sendMessage();}};
+      </script>
+  </body>
 </html>
+

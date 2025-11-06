@@ -84,6 +84,14 @@ h1 {
     border-top-left-radius: 4px;
 }
 
+.message-error {
+    border-left: 3px solid #ff6b6b;
+}
+
+.message-info {
+    border-left: 3px solid #4dabf7;
+}
+
 .message-time {
     font-size: 0.7rem;
     color: #777;
@@ -140,6 +148,27 @@ h1 {
 
 .send-button:disabled {
     background: #444;
+    cursor: not-allowed;
+}
+
+.show-more-button {
+    align-self: flex-start;
+    margin-left: 20px;
+    padding: 6px 14px;
+    border-radius: 12px;
+    border: 1px solid #fbec5d;
+    background: transparent;
+    color: #fbec5d;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+}
+
+.show-more-button:hover {
+    background: rgba(251, 236, 93, 0.15);
+}
+
+.show-more-button:disabled {
+    opacity: 0.6;
     cursor: not-allowed;
 }
 
